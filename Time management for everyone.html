@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منظمي Pro — منظم الوقت الذكي</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .mono-num {
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .task-card {
+      border-right: 4px solid var(--accent);
+    }
+
+    .task-card.done {
+      border-right-color: var(--ok);
+      background: #f8fcf9;
+    }
+
+    .slot-card.wait {
+      border-right: 4px solid var(--warn);
+      background: #fffbeb;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-6 px-3 sm:px-6">
+  <main class="max-w-5xl mx-auto space-y-5">
+    <!-- Top Header & Schedule Window Settings -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold text-[var(--text)] tracking-tight">منظمي Pro</h1>
+          <p class="text-sm text-[var(--muted)]">تقدير متعدد الطبقات للمدد وتصنيف تلقائي شامل مع جدولة متتالية لليوم وغداً</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportJson()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-slate-100 transition">
+            تصدير JSON
+          </button>
+          <label class="px-3.5 py-2 rounded-xl text-sm font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-slate-100 transition cursor-pointer">
+            استيراد JSON
+            <input type="file" accept="application/json,.json" class="hidden" onchange="importJson(this)" />
+          </label>
+          <button type="button" onclick="resetDemo()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-slate-100 transition">
+            أمثلة جاهزة
+          </button>
+          <button type="button" onclick="clearAll()" class="px-3.5 py-2 rounded-xl text-sm font-medium text-[var(--danger)] bg-red-50 border border-red-200 hover:bg-red-100 transition">
+            مسح الكل
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+        <label class="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">
+          بداية اليوم
+          <input id="startToday" type="time" onchange="onSettingsChange()" class="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] mono-num" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">
+          ساعات الفراغ اليوم
+          <input id="hoursToday" type="number" min="0" max="24" step="0.5" onchange="onSettingsChange()" class="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] mono-num" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">
+          بداية غداً
+          <input id="startTomorrow" type="time" onchange="onSettingsChange()" class="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] mono-num" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-[var(--muted)]">
+          ساعات الفراغ غداً
+          <input id="hoursTomorrow" type="number" min="0" max="24" step="0.5" onchange="onSettingsChange()" class="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] mono-num" />
+        </label>
+      </div>
+    </header>
+
+    <!-- Visible Status Message Box -->
+    <div id="toast" role="status" aria-live="polite" class="hidden rounded-xl border px-4 py-3 text-sm font-medium"></div>
+
+    <!-- Single Task Input (Zero Manual Category Dropdowns) -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-3">
+      <form onsubmit="addTask(event)" class="flex flex-col sm:flex-row gap-2.5">
+        <input
+          id="titleInput"
+          type="text"
+          required
+          oninput="updatePreview()"
+          placeholder="اكتب المهمة فقط... مثال: مراجعة + حل حقوق، ماتش كورة، محاضرة كيمياء عضوية، جيم"
+          class="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm sm:text-base text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-[var(--accent)]"
+        />
+        <button type="submit" class="px-5 py-3 rounded-xl text-sm font-semibold text-white bg-[var(--accent)] hover:bg-teal-800 transition shrink-0">
+          + إضافة وجدولة
+        </button>
+      </form>
+
+      <div id="preview" class="rounded-xl bg-[var(--accent-soft)] border border-teal-200/70 px-4 py-2.5 text-xs sm:text-sm text-teal-950 flex flex-wrap items-center justify-between gap-2">
+        <span>يختار التطبيق الفئة والمدة الواقعية تلقائياً بمجرد الكتابة.</span>
+      </div>
+    </section>
+
+    <!-- Workspace: Tasks & Sequential Schedule -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <section class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-[var(--text)]">المهام المضافة</h2>
+          <span id="tasksCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 mono-num">0</span>
+        </div>
+        <div id="tasksList" class="space-y-2.5"></div>
+      </section>
+
+      <section class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold text-[var(--text)]">الجدول المتتابع</h2>
+          <span id="summaryBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-teal-50 text-teal-900 border border-teal-200 mono-num">0/0</span>
+        </div>
+        <div id="scheduleList" class="space-y-4"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "monazzami_pro_v2";
+
+    // Core world domains with realistic default durations (minutes)
+    const DOMAINS = {
+      matches: {
+        label: "مباريات ورياضة مشاهدة",
+        defaultMinutes: 110,
+        keywords: ["ماتش", "مباراة", "كورة", "كرة قدم", "دوري", "نهائي", "استوديو"]
+      },
+      lectures: {
+        label: "محاضرات جامعية",
+        defaultMinutes: 60,
+        keywords: ["محاضرة", "محاضرتين", "كيمياء عضوية", "حقوق", "قانون", "مدرج", "دكتور"]
+      },
+      study: {
+        label: "مذاكرة وقراءة",
+        defaultMinutes: 50,
+        keywords: ["مذاكرة", "قراءة", "بحث", "مراجعة", "تلخيص", "حل", "امتحان", "فصل"]
+      },
+      fitness: {
+        label: "جيم ولياقة",
+        defaultMinutes: 65,
+        keywords: ["جيم", "تمرين", "رياضة", "كارديو", "جري", "مشي", "سباحة", "لياقة"]
+      },
+      travel: {
+        label: "تنقل ومشاوير",
+        defaultMinutes: 40,
+        keywords: ["مشوار", "مواصلات", "طريق", "سفر", "رحلة", "تنقل", "ذهاب", "عودة"]
+      },
+      rest: {
+        label: "نوم وراحة",
+        defaultMinutes: 30,
+        keywords: ["نوم", "قيلولة", "راحة", "بريك", "استرخاء", "هدوء"]
+      },
+      worship: {
+        label: "عبادات وذكر",
+        defaultMinutes: 25,
+        keywords: ["صلاة", "قرآن", "تلاوة", "أذكار", "مسجد", "عبادة"]
+      },
+      work: {
+        label: "عمل ومشاريع",
+        defaultMinutes: 55,
+        keywords: ["مشروع", "تقرير", "برمجة", "كود", "تصميم", "شغل", "اجتماع", "مكالمة"]
+      },
+      entertainment: {
+        label: "ترفيه ووسائط",
+        defaultMinutes: 75,
+        keywords: ["فيلم", "مسلسل", "حلقة", "ألعاب", "جيمينج", "سينما", "ترفيه"]
+      }
+    };
+
+    // Specific activity dictionary checked before generic domain rules
+    const ACTIVITY_PRESETS = [
+      { match: /(ماتش|مباراة).*(كورة|قدم|دوري|نهائي)?|كورة/, domain: "matches", duration: 110, note: "مباراة كرة قدم (110د)" },
+      { match: /(كيمياء\s*عضوية|حقوق|قانون|محاضرة)/, domain: "lectures", duration: 60, note: "محاضرة (60د)" },
+      { match: /(جيم|تمرين|نادي|كارديو)/, domain: "fitness", duration: 65, note: "جيم ولياقة (65د)" },
+      { match: /(مشوار|مواصلات|طريق|سفر|تنقل)/, domain: "travel", duration: 40, note: "تنقل ومشاوير (40د)" },
+      { match: /(نوم|قيلولة|راحة|بريك)/, domain: "rest", duration: 30, note: "نوم وراحة (30د)" },
+      { match: /(صلاة|قرآن|تلاوة|أذكار)/, domain: "worship", duration: 25, note: "عبادات (25د)" },
+      { match: /(فيلم|مسلسل|سينما|جيمينج)/, domain: "entertainment", duration: 75, note: "ترفيه (75د)" }
+    ];
+
+    // Registries persisted in localStorage
+    const learnedDomains = {};
+    const learnedDurations = {}; // per-task-type memory: { [typeKey]: minutes }
+
+    const ARABIC_DUALS = {
+      "محاضرتين": 2,
+      "مباراتين": 2,
+      "ماتشين": 2,
+      "ساعتين": 2,
+      "جلستين": 2,
+      "مشوارين": 2
+    };
+
+    const ARABIC_PLURALS = {
+      "محاضرات": 2,
+      "مباريات": 2,
+      "ماتشات": 2,
+      "ساعات": 2,
+      "تمارين": 2
+    };
+
+    /**
+     * Converts Arabic-Indic and Eastern Arabic digits to Western ASCII digits.
+     */
+    function normalizeDigits(text) {
+      return String(text || "")
+        .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
+        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776));
+    }
+
+    function escapeHtml(text) {
+      return String(text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(type, message) {
+      const box = document.getElementById("toast");
+      if (!box) return;
+      box.className = "rounded-xl border px-4 py-3 text-sm font-medium " + (
+        type === "err"
+          ? "bg-red-50 border-red-200 text-red-900"
+          : "bg-teal-50 border-teal-200 text-teal-950"
+      );
+      box.textContent = message;
+      box.classList.remove("hidden");
+    }
+
+    function createDemoState() {
+      return {
+        startToday: "09:00",
+        hoursToday: 6,
+        periodToday: "AM",
+        startTomorrow: "09:00",
+        hoursTomorrow: 6,
+        periodTomorrow: "AM",
+        usedProofs: [],
+        learnedDomains: {},
+        learnedDurations: {},
+        tasks: [
+          { id: 1, title: "ماتش كورة", domain: "matches", domainLabel: "مباريات ورياضة مشاهدة", duration: 110, confidence: "تقدير ذكي", note: "مباراة كرة قدم (110د)", done: false, proofName: "" },
+          { id: 2, title: "محاضرة كيمياء عضوية", domain: "lectures", domainLabel: "محاضرات جامعية", duration: 60, confidence: "تقدير ذكي", note: "محاضرة (60د)", done: false, proofName: "" },
+          { id: 3, title: "مراجعة + حل حقوق", domain: "study", domainLabel: "مذاكرة وقراءة", duration: 75, confidence: "تقدير ذكي", note: "مهمة مركبة (×1.5)", done: false, proofName: "" }
+        ]
+      };
+    }
+
+    function loadState() {
+      const fallback = createDemoState();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.learnedDomains && typeof parsed.learnedDomains === "object") {
+          Object.assign(learnedDomains, parsed.learnedDomains);
+        }
+        if (parsed && parsed.learnedDurations && typeof parsed.learnedDurations === "object") {
+          Object.assign(learnedDurations, parsed.learnedDurations);
+        }
+        return {
+          startToday: typeof parsed.startToday === "string" ? parsed.startToday : fallback.startToday,
+          hoursToday: Math.max(0, Number(parsed.hoursToday) || 0),
+          periodToday: parsed.periodToday === "PM" ? "PM" : "AM",
+          startTomorrow: typeof parsed.startTomorrow === "string" ? parsed.startTomorrow : fallback.startTomorrow,
+          hoursTomorrow: Math.max(0, Number(parsed.hoursTomorrow) || 0),
+          periodTomorrow: parsed.periodTomorrow === "PM" ? "PM" : "AM",
+          usedProofs: Array.isArray(parsed.usedProofs) ? parsed.usedProofs : [],
+          learnedDomains: { ...learnedDomains },
+          learnedDurations: { ...learnedDurations },
+          tasks: Array.isArray(parsed.tasks) ? parsed.tasks : fallback.tasks
+        };
+      } catch {
+        return fallback;
+      }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        state.learnedDomains = { ...learnedDomains };
+        state.learnedDurations = { ...learnedDurations };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore storage errors in restricted browser modes
+      }
+    }
+
+    /**
+     * Builds a normalized task-type key for per-type duration memory.
+     */
+    function getTaskTypeKey(title, domainKey) {
+      const words = normalizeDigits(title)
+        .toLowerCase()
+        .replace(/[0-9+،,/\\-]+/g, " ")
+        .replace(/[^\u0600-\u06FFa-zA-Z\s]/g, " ")
+        .split(/\s+/)
+        .filter(w => w.length >= 2);
+      const core = words.slice(0, 2).join("_") || "task";
+      return `${domainKey}::${core}`;
+    }
+
+    /**
+     * Open-ended universal domain resolver for known and unseen world topics.
+     */
+    function resolveUniversalDomain(title) {
+      const norm = normalizeDigits(title).toLowerCase().trim();
+
+      let bestKey = null;
+      let bestScore = 0;
+      for (const [key, cfg] of Object.entries(DOMAINS)) {
+        let score = 0;
+        for (const kw of cfg.keywords) {
+          if (norm.includes(kw)) score += kw.length >= 5 ? 2 : 1;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestKey = key;
+        }
+      }
+
+      if (bestKey && bestScore > 0) {
+        return {
+          key: bestKey,
+          label: DOMAINS[bestKey].label,
+          defaultMinutes: DOMAINS[bestKey].defaultMinutes,
+          learned: false
+        };
+      }
+
+      const words = norm
+        .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter(w => w.length >= 2 && !/^\d+$/.test(w));
+
+      const topic = words[0] || "عام";
+      const key = "learned_" + topic;
+
+      if (!learnedDomains[key]) {
+        learnedDomains[key] = {
+          label: `مجال مكتشف: ${topic}`,
+          defaultMinutes: 45
+        };
+      }
+
+      return {
+        key,
+        label: learnedDomains[key].label,
+        defaultMinutes: learnedDomains[key].defaultMinutes,
+        learned: true
+      };
+    }
+
+    function getDomainInfo(key, fallbackLabel = "") {
+      if (DOMAINS[key]) return DOMAINS[key];
+      if (learnedDomains[key]) return learnedDomains[key];
+      return { label: fallbackLabel || "مجال تلقائي", defaultMinutes: 45 };
+    }
+
+    /**
+     * Extracts explicit time phrases (hours, half-hour, minutes, duals/plurals).
+     */
+    function extractExplicitDuration(normText) {
+      let total = 0;
+      let matched = false;
+
+      if (/(نص\s*ساعة|نصف\s*ساعة)/.test(normText)) {
+        total += 30;
+        matched = true;
+      }
+      if (/ساعتين/.test(normText)) {
+        total += 120;
+        matched = true;
+      }
+
+      const hourMatches = [...normText.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:ساعات|ساعة|س)\b/g)];
+      for (const m of hourMatches) {
+        total += Math.round(parseFloat(m[1].replace(",", ".")) * 60);
+        matched = true;
+      }
+
+      const minMatches = [...normText.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:دقائق|دقيقة|د)\b/g)];
+      for (const m of minMatches) {
+        total += Math.round(parseFloat(m[1].replace(",", ".")));
+        matched = true;
+      }
+
+      return matched ? Math.max(10, total) : null;
+    }
+
+    /**
+     * Multi-layer duration estimator:
+     * 1) Explicit time phrase -> "صيغة صريحة"
+     * 2) Learned per-task-type memory -> "تجربتك السابقة"
+     * 3) Activity presets & compound task weighting -> "تقدير ذكي"
+     */
+    function parseTaskSemantics(title) {
+      const norm = normalizeDigits(title).toLowerCase().trim();
+      const domainInfo = resolveUniversalDomain(norm);
+      const typeKey = getTaskTypeKey(norm, domainInfo.key);
+
+      // Layer 1: Explicit time phrase
+      const explicitMins = extractExplicitDuration(norm);
+      if (explicitMins !== null) {
+        return {
+          domain: domainInfo.key,
+          domainLabel: domainInfo.label,
+          duration: explicitMins,
+          confidence: "صيغة صريحة",
+          note: "مستخرج من نص المدة"
+        };
+      }
+
+      // Layer 2: Learned per-task-type memory
+      if (typeof learnedDurations[typeKey] === "number" && learnedDurations[typeKey] > 0) {
+        return {
+          domain: domainInfo.key,
+          domainLabel: domainInfo.label,
+          duration: learnedDurations[typeKey],
+          confidence: "تجربتك السابقة",
+          note: "محفوظ من تعديل سابق"
+        };
+      }
+
+      // Layer 3: Presets + dual/plural + compound weighting
+      let baseDuration = domainInfo.defaultMinutes;
+      let note = domainInfo.learned ? "تقدير تلقائي لمجال جديد" : "تقدير تلقائي حسب الفئة";
+
+      for (const preset of ACTIVITY_PRESETS) {
+        if (preset.match.test(norm)) {
+          baseDuration = preset.duration;
+          note = preset.note;
+          break;
+        }
+      }
+
+      let multiplier = 1;
+      for (const [word, count] of Object.entries(ARABIC_DUALS)) {
+        if (norm.includes(word)) multiplier = Math.max(multiplier, count);
+      }
+      if (multiplier === 1) {
+        for (const [word, count] of Object.entries(ARABIC_PLURALS)) {
+          if (norm.includes(word)) multiplier = Math.max(multiplier, count);
+        }
+      }
+
+      const parts = norm.split(/\s*(?:\+|و|ثم|مع)\s*/).filter(p => p.trim().length >= 2);
+      if (parts.length >= 2 && (norm.includes("+") || /مراجعة.*حل|قراءة.*تلخيص|تحضير.*مراجعة/.test(norm))) {
+        multiplier *= 1.4;
+        note = "مهمة مركبة (تقدير مضاعف)";
+      }
+
+      const duration = Math.max(15, Math.round((baseDuration * multiplier) / 5) * 5);
+      return {
+        domain: domainInfo.key,
+        domainLabel: domainInfo.label,
+        duration,
+        confidence: "تقدير ذكي",
+        note
+      };
+    }
+
+    function confidenceBadgeClass(confidence) {
+      if (confidence === "صيغة صريحة") return "bg-sky-50 text-sky-900 border-sky-200";
+      if (confidence === "تجربتك السابقة") return "bg-amber-50 text-amber-900 border-amber-200";
+      return "bg-teal-50 text-teal-900 border-teal-200";
+    }
+
+    function updatePreview() {
+      const title = document.getElementById("titleInput").value.trim();
+      const preview = document.getElementById("preview");
+      if (!title) {
+        preview.innerHTML = "<span>يختار التطبيق الفئة والمدة الواقعية تلقائياً بمجرد الكتابة.</span>";
+        return;
+      }
+      const parsed = parseTaskSemantics(title);
+      preview.innerHTML = `
+        <span><strong>الفئة:</strong> ${escapeHtml(parsed.domainLabel)}</span>
+        <span><strong>المدة:</strong> <span class="mono-num font-semibold">${parsed.duration}</span> دقيقة</span>
+        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border ${confidenceBadgeClass(parsed.confidence)}">${escapeHtml(parsed.confidence)}</span>
+      `;
+    }
+
+    function syncInputs() {
+      document.getElementById("startToday").value = state.startToday;
+      document.getElementById("hoursToday").value = state.hoursToday;
+      document.getElementById("startTomorrow").value = state.startTomorrow;
+      document.getElementById("hoursTomorrow").value = state.hoursTomorrow;
+      updatePreview();
+    }
+
+    function onSettingsChange() {
+      state.startToday = document.getElementById("startToday").value || "09:00";
+      state.hoursToday = Math.max(0, Number(document.getElementById("hoursToday").value) || 0);
+      state.startTomorrow = document.getElementById("startTomorrow").value || "09:00";
+      state.hoursTomorrow = Math.max(0, Number(document.getElementById("hoursTomorrow").value) || 0);
+      saveState();
+      renderSchedule();
+    }
+
+    function addTask(event) {
+      event.preventDefault();
+      const input = document.getElementById("titleInput");
+      const title = input.value.trim();
+      if (!title) return;
+
+      const parsed = parseTaskSemantics(title);
+      state.tasks.push({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        title,
+        domain: parsed.domain,
+        domainLabel: parsed.domainLabel,
+        duration: parsed.duration,
+        confidence: parsed.confidence,
+        note: parsed.note,
+        done: false,
+        proofName: ""
+      });
+
+      input.value = "";
+      saveState();
+      updatePreview();
+      render();
+      showToast("ok", `تمت إضافة وجدولة «${title}» (${parsed.duration} دقيقة · ${parsed.confidence}).`);
+    }
+
+    /**
+     * Inline duration adjustment that teaches per-task-type memory.
+     */
+    function adjustDuration(id, newMinutes) {
+      const mins = Math.max(5, Math.min(720, Math.round(Number(newMinutes) || 0)));
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.duration = mins;
+      task.confidence = "تجربتك السابقة";
+      task.note = "محفوظ من تعديل سابق";
+      const typeKey = getTaskTypeKey(task.title, task.domain);
+      learnedDurations[typeKey] = mins;
+      saveState();
+      render();
+      showToast("ok", `تم تحديث مدة «${task.title}» إلى ${mins} دقيقة وحفظها للنوع نفسه.`);
+    }
+
+    function removeTask(id) {
+      state.tasks = state.tasks.filter(t => t.id !== id);
+      saveState();
+      render();
+    }
+
+    /**
+     * Computes SHA-256 hash of a proof image with a safe metadata fallback.
+     */
+    async function computeProofHash(file) {
+      const fallback = `${file.name.toLowerCase()}::${file.size}::${file.lastModified || 0}`;
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await file.arrayBuffer();
+          const digest = await window.crypto.subtle.digest("SHA-256", buf);
+          const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+          return `sha256:${hex}`;
+        }
+      } catch {
+        // Fallback to metadata signature
+      }
+      return fallback;
+    }
+
+    async function verifyProof(id, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        input.value = "";
+        showToast("err", "يرجى اختيار ملف صورة صالح لإثبات الإنجاز.");
+        return;
+      }
+      const hash = await computeProofHash(file);
+      if (state.usedProofs.includes(hash)) {
+        input.value = "";
+        showToast("err", "هذه الصورة مستخدمة مسبقاً. اختر صورة جديدة.");
+        return;
+      }
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      state.usedProofs.push(hash);
+      task.done = true;
+      task.proofName = file.name;
+      saveState();
+      render();
+      showToast("ok", `تم تأكيد إنجاز «${task.title}».`);
+    }
+
+    function exportJson() {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "monazzami-pro.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("ok", "تم تصدير البيانات بصيغة JSON.");
+      } catch {
+        showToast("err", "تعذر تصدير الملف.");
+      }
+    }
+
+    function importJson(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || "{}"));
+          if (!Array.isArray(parsed.tasks)) throw new Error("Invalid format");
+          if (parsed.learnedDomains && typeof parsed.learnedDomains === "object") {
+            Object.assign(learnedDomains, parsed.learnedDomains);
+          }
+          if (parsed.learnedDurations && typeof parsed.learnedDurations === "object") {
+            Object.assign(learnedDurations, parsed.learnedDurations);
+          }
+          state = {
+            startToday: typeof parsed.startToday === "string" ? parsed.startToday : "09:00",
+            hoursToday: Math.max(0, Number(parsed.hoursToday) || 0),
+            periodToday: parsed.periodToday === "PM" ? "PM" : "AM",
+            startTomorrow: typeof parsed.startTomorrow === "string" ? parsed.startTomorrow : "09:00",
+            hoursTomorrow: Math.max(0, Number(parsed.hoursTomorrow) || 0),
+            periodTomorrow: parsed.periodTomorrow === "PM" ? "PM" : "AM",
+            usedProofs: Array.isArray(parsed.usedProofs) ? parsed.usedProofs : [],
+            learnedDomains: { ...learnedDomains },
+            learnedDurations: { ...learnedDurations },
+            tasks: parsed.tasks
+          };
+          saveState();
+          syncInputs();
+          render();
+          showToast("ok", "تم استيراد البيانات بنجاح.");
+        } catch {
+          showToast("err", "ملف JSON غير صالح.");
+        }
+      };
+      reader.readAsText(file);
+      input.value = "";
+    }
+
+    function resetDemo() {
+      state = createDemoState();
+      saveState();
+      syncInputs();
+      render();
+      showToast("ok", "تمت استعادة الأمثلة الجاهزة.");
+    }
+
+    function clearAll() {
+      state.tasks = [];
+      state.usedProofs = [];
+      saveState();
+      render();
+      showToast("ok", "تم مسح جميع المهام.");
+    }
+
+    function toMinutes(hhmm) {
+      const [h, m] = String(hhmm || "09:00").split(":").map(Number);
+      return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+    }
+
+    /**
+     * Formats minutes-since-midnight into 12-hour Arabic period time (ص / م).
+     */
+    function formatPeriodTime(minutes, period) {
+      const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+      const h24 = Math.floor(total / 60);
+      const mins = String(total % 60).padStart(2, "0");
+      const isPM = period === "PM";
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      return `${String(h12).padStart(2, "0")}:${mins} ${isPM ? "م" : "ص"}`;
+    }
+
+    /**
+     * Toggles AM/PM period on Today or Tomorrow schedule header.
+     */
+    function togglePeriod(key) {
+      state[key] = state[key] === "PM" ? "AM" : "PM";
+      saveState();
+      renderSchedule();
+    }
+
+    /**
+     * Packs remaining tasks sequentially into Today/Tomorrow and rolls overflow to Waiting List.
+     */
+    function renderSchedule() {
+      const sToday = toMinutes(state.startToday);
+      const sTom = toMinutes(state.startTomorrow);
+      const windows = [
+        { key: "periodToday", label: "اليوم", period: state.periodToday, cur: sToday, end: sToday + Math.round(state.hoursToday * 60), slots: [] },
+        { key: "periodTomorrow", label: "غداً", period: state.periodTomorrow, cur: sTom, end: sTom + Math.round(state.hoursTomorrow * 60), slots: [] }
+      ];
+      const waiting = [];
+      let remainingMinutes = 0;
+
+      for (const task of state.tasks.filter(t => !t.done)) {
+        const info = getDomainInfo(task.domain, task.domainLabel);
+        let left = Math.max(1, Number(task.duration) || info.defaultMinutes);
+        remainingMinutes += left;
+
+        for (const win of windows) {
+          const cap = Math.max(0, win.end - win.cur);
+          if (cap <= 0 || left <= 0) continue;
+          const take = Math.min(cap, left);
+          win.slots.push({
+            title: task.title,
+            domainLabel: info.label,
+            from: formatPeriodTime(win.cur, win.period),
+            to: formatPeriodTime(win.cur + take, win.period),
+            mins: take
+          });
+          win.cur += take;
+          left -= take;
+        }
+
+        if (left > 0) {
+          waiting.push({ title: task.title, domainLabel: info.label, mins: left });
+        }
+      }
+
+      const doneCount = state.tasks.filter(t => t.done).length;
+      document.getElementById("summaryBadge").textContent =
+        `منجز ${doneCount}/${state.tasks.length} · متبقي ${remainingMinutes} د · انتظار ${waiting.length}`;
+
+      let html = "";
+      for (const win of windows) {
+        const toggleLabel = win.period === "PM" ? "م ← ص" : "ص ← م";
+        html += `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+              <span class="text-sm font-bold text-[var(--accent)]">${win.label}</span>
+              <button type="button" onclick="togglePeriod('${win.key}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition mono-num">
+                ${toggleLabel}
+              </button>
+            </div>
+            ${
+              win.slots.length
+                ? win.slots.map(s => `
+                    <div class="slot-card rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="text-sm font-semibold text-[var(--text)] truncate">${escapeHtml(s.title)}</div>
+                        <div class="text-xs text-[var(--muted)]">${escapeHtml(s.domainLabel)} · <span class="mono-num">${s.from} → ${s.to}</span></div>
+                      </div>
+                      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white border border-[var(--border)] mono-num shrink-0">${s.mins} د</span>
+                    </div>
+                  `).join("")
+                : `<p class="text-xs text-[var(--muted)] py-1">لا توجد مهام مجدولة في فترة ${win.label}.</p>`
+            }
+          </div>
+        `;
+      }
+
+      if (waiting.length) {
+        html += `
+          <div class="space-y-2">
+            <div class="text-sm font-bold text-[var(--warn)] border-b border-amber-200 pb-1.5">قائمة الانتظار</div>
+            ${waiting.map(w => `
+              <div class="slot-card wait rounded-xl border border-amber-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-[var(--text)] truncate">${escapeHtml(w.title)}</div>
+                  <div class="text-xs text-amber-800">${escapeHtml(w.domainLabel)} · مرحّل تلقائياً</div>
+                </div>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white border border-amber-200 text-amber-900 mono-num shrink-0">${w.mins} د</span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      document.getElementById("scheduleList").innerHTML = html;
+    }
+
+    function render() {
+      const list = document.getElementById("tasksList");
+      document.getElementById("tasksCount").textContent = String(state.tasks.length);
+
+      if (!state.tasks.length) {
+        list.innerHTML = `<p class="text-sm text-[var(--muted)] py-4 text-center">لا توجد مهام بعد. اكتب مهمة بالأعلى.</p>`;
+        renderSchedule();
+        return;
+      }
+
+      list.innerHTML = state.tasks.map(task => {
+        const info = getDomainInfo(task.domain, task.domainLabel);
+        const confidence = task.confidence || "تقدير ذكي";
+        return `
+          <div class="task-card ${task.done ? "done" : ""} rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="text-sm font-semibold text-[var(--text)]">${escapeHtml(task.title)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
+                  <span>${escapeHtml(info.label)}</span>
+                  <span class="px-2 py-0.5 rounded-full border font-semibold ${confidenceBadgeClass(confidence)}">${escapeHtml(confidence)}</span>
+                  ${task.done && task.proofName ? `<span>· إثبات: ${escapeHtml(task.proofName)}</span>` : ""}
+                </div>
+              </div>
+              <label class="flex items-center gap-1 text-xs font-semibold text-[var(--muted)] shrink-0">
+                <input
+                  type="number"
+                  min="5"
+                  max="720"
+                  step="5"
+                  value="${Number(task.duration) || 30}"
+                  onchange="adjustDuration(${task.id}, this.value)"
+                  class="w-16 rounded-lg border border-[var(--border)] bg-white px-2 py-1 text-center text-xs text-[var(--text)] mono-num"
+                />
+                <span>د</span>
+              </label>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <label class="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                task.done
+                  ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                  : "bg-teal-50 text-teal-900 border border-teal-200 hover:bg-teal-100"
+              }">
+                ${task.done ? "مكتمل ✓" : "إثبات بالصورة"}
+                <input type="file" accept="image/*" class="hidden" onchange="verifyProof(${task.id}, this)" />
+              </label>
+              <button type="button" onclick="removeTask(${task.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--danger)] bg-red-50 border border-red-200 hover:bg-red-100 transition">
+                حذف
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderSchedule();
+    }
+
+    syncInputs();
+    render();
+  </script>
+</body>
+</html>
